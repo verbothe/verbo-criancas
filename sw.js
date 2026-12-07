@@ -1,8 +1,8 @@
 /* Recebe os avisos (mesmo com o app fechado), abre o app ao tocar e guarda os arquivos do app
    para ele abrir mesmo quando a internet da igreja cai. Os dados das crianças NÃO ficam aqui:
    quem guarda e apaga a cópia dos dados é o Firebase (cloud.js). */
-const CACHE = 'verbo-app-v1';
-const SHELL = ['./', 'index.html', 'gestao.html', 'visitante.html', 'styles.css', 'app.js', 'cloud.js', 'firebase-config.js', 'theme.js', 'qrcode.js', 'qrdecode.js', 'manifest.webmanifest', 'icon-192.png', 'favicon.svg', 'hero-criancas.jpg'];
+const CACHE = 'verbo-app-v2';
+const SHELL = ['./', 'mascote.png', 'index.html', 'gestao.html', 'visitante.html', 'styles.css', 'app.js', 'cloud.js', 'firebase-config.js', 'theme.js', 'qrcode.js', 'qrdecode.js', 'manifest.webmanifest', 'icon-192.png', 'favicon.svg', 'hero-criancas.jpg'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

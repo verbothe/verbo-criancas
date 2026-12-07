@@ -212,8 +212,21 @@ const IC = {
   key: ico('<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>'),
   list: ico('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
   cam: ico('<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="4"/>'),
+  gear: ico('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
+  search: ico('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
+  tick: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  clk: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>',
   clock: '<svg viewBox="0 0 80 80" width="88" height="88" fill="none" aria-hidden="true"><circle cx="40" cy="40" r="32" stroke="#ffc928" stroke-width="6"/><path d="M40 22v19l12 7" stroke="#ffc928" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 };
+
+const ROOMICON = {
+  bercario: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><rect x="5" y="14" width="38" height="20" rx="3" fill="#ffc928"/><path d="M5 10v30M43 10v30" stroke="#f0a800" stroke-width="4" stroke-linecap="round"/><path d="M12 16v16M18 16v16M24 16v16M30 16v16M36 16v16" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>',
+  maternal: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><circle cx="17" cy="24" r="12" fill="#3d8ee0"/><circle cx="32" cy="25" r="11" fill="#1d5fb8"/><circle cx="13" cy="23" r="1.8" fill="#0b1f3a"/><circle cx="20" cy="23" r="1.8" fill="#0b1f3a"/><path d="M13 28q4 3 8 0" stroke="#0b1f3a" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="29" cy="24" r="1.7" fill="#fff"/><circle cx="35" cy="24" r="1.7" fill="#fff"/><path d="M29 29q3 2.5 6 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  juniores: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M6 36L9 14l9 9 6-12 6 12 9-9 3 22z" fill="#3fbf5a"/><rect x="6" y="36" width="36" height="5" rx="2" fill="#2e9a46"/><circle cx="24" cy="11" r="3" fill="#ffc928"/></svg>',
+  kids: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path d="M24 4l6 13 14 1.5-10.5 9.5 3 14L24 35l-12.5 7 3-14L4 18.5 18 17z" fill="#7b3fb0"/></svg>'
+};
+const roomIcon = id => ROOMICON[id] || IC.grid;
 
 function doCheckIn(k, by) {
   k.status = 'in'; k.time = now(); k.out = ''; k.by = by; k.day = todayKey(); k.code = newCode(); if (k.pick) k.pick = '';
@@ -431,7 +444,7 @@ function kidRow(k) {
     '<div class="actions">' + (birthToday(k) ? '<button type="button" class="btn" data-parabens="' + esc(k.id) + '">🎉 Parabenizar</button>' : '') + '<button type="button" class="btn hl" data-alert="' + esc(k.id) + '">Avisar pais</button><button type="button" class="btn" data-out="' + esc(k.id) + '">Check-out</button></div></article>';
 }
 
-function tsearch() { return '<label class="tsearch"><span class="vh">Buscar criança</span><input type="text" id="tq" placeholder="Nome da criança" value="' + esc(state.t.q || '') + '" autocomplete="off"></label>'; }
+function tsearch() { return '<label class="tsearch">' + IC.search + '<span class="vh">Buscar criança</span><input type="text" id="tq" placeholder="Nome da criança" value="' + esc(state.t.q || '') + '" autocomplete="off"></label>'; }
 function tresults() {
   const q = (state.t.q || '').trim().toLowerCase(), l = KIDS.filter(k => String(k.name).toLowerCase().includes(q));
   return l.length ? l.map(k => '<article class="kc ' + esc(k.status) + '"><div class="kh">' + avatar(k) + '<div class="kb"><button type="button" class="link name" data-tkid="' + esc(k.id) + '">' + esc(k.name) + '</button><span class="meta">' + esc(ageOf(k)) + ' · ' + esc(room(k.room).name) + '</span><span>' + statusKid(k) + '</span></div></div>' + algBox(k) + '</article>').join('') : '<p class="hint">Nenhuma criança com esse nome.</p>';
@@ -440,11 +453,11 @@ function roomView(rid) {
   const r = room(rid), all = KIDS.filter(k => k.room === rid), t = tia(), mineRoom = !!t && t.room === rid;
   const inn = all.filter(k => k.status === 'in'), exp = all.filter(k => k.status === 'out'), lf = all.filter(k => k.status === 'left');
   const c = inn.length, pct = r.cap ? Math.min(100, Math.round(c / r.cap * 100)) : 0, alg = inn.filter(k => k.note).length;
-  return '<section class="roomhead"><div><small>' + (mineRoom ? 'Minha sala' : 'Sala') + '</small><h2>' + esc(r.name) + '</h2><p>' + esc(r.ages) + (mineRoom ? ' · ' + esc(t.name) : '') + '</p></div>' +
+  return '<section class="roomhead" data-room="' + esc(rid) + '"><span class="mascot" aria-hidden="true"></span><span class="wave" aria-hidden="true"></span><div><small>' + (mineRoom ? 'Minha sala' : 'Sala') + '</small><h2>' + esc(r.name) + '</h2><p>' + IC.clk + esc(r.ages) + (mineRoom ? ' · ' + esc(t.name) : '') + '</p></div>' +
     '<div class="big"><b>' + c + '</b><span>de ' + r.cap + ' vagas' + (c >= r.cap ? ' · lotada' : '') + '</span></div><div class="occ" aria-hidden="true"><i class="' + (c >= r.cap ? 'full' : '') + '" style="width:' + pct + '%"></i></div>' +
-    '<div class="pills2"><span class="chip ' + (state.open ? 'ok' : 'sun') + '">' + (state.open ? 'Check-in aberto' : 'Check-in fechado') + '</span>' + (alg ? '<span class="chip hot">' + alg + ' com alergia</span>' : '') + (lf.length ? '<span class="chip left">' + lf.length + (lf.length > 1 ? ' já saíram' : ' já saiu') + '</span>' : '') + '</div></section>' +
-    waitHtml(rid) + '<p class="sec">Em sala (' + c + ')</p>' + (inn.length ? inn.map(k => kidRow(k)).join('') : '<p class="hint">Ainda não há crianças nesta sala.</p>') +
-    (exp.length ? '<p class="sec">Esperadas (' + exp.length + ')</p>' + exp.map(k => '<article class="kc out"><div class="kh">' + avatar(k) + '<div class="kb"><strong>' + esc(k.name) + '</strong><span class="meta">' + esc(ageOf(k)) + '</span></div><button type="button" class="btn primary sm" data-tin="' + esc(k.id) + '"' + (state.open && c < r.cap ? '' : ' disabled') + '>Check-in</button></div>' + algBox(k) + '</article>').join('') : '') +
+    '<div class="pills2"><span class="chip ' + (state.open ? 'ok' : 'sun') + '">' + IC.tick + (state.open ? 'Check-in aberto' : 'Check-in fechado') + '</span>' + (alg ? '<span class="chip hot">' + alg + ' com alergia</span>' : '') + (lf.length ? '<span class="chip left">' + lf.length + (lf.length > 1 ? ' já saíram' : ' já saiu') + '</span>' : '') + '</div></section>' +
+    waitHtml(rid) + '<p class="sec">' + IC.users + 'Em sala (' + c + ')</p>' + (inn.length ? inn.map(k => kidRow(k)).join('') : '<p class="hint">Ainda não há crianças nesta sala.</p>') +
+    (exp.length ? '<p class="sec">' + IC.clk + 'Esperadas (' + exp.length + ')</p>' + exp.map(k => '<article class="kc out"><div class="kh">' + avatar(k) + '<div class="kb"><strong>' + esc(k.name) + '</strong><span class="meta">' + esc(ageOf(k)) + '</span></div><button type="button" class="btn primary sm" data-tin="' + esc(k.id) + '"' + (state.open && c < r.cap ? '' : ' disabled') + '>' + IC.tick + 'Check-in</button></div>' + algBox(k) + '</article>').join('') : '') +
     (lf.length ? '<p class="sec">Já saíram (' + lf.length + ')</p>' + lf.map(k => '<article class="kc left"><div class="kh">' + avatar(k, 'sm') + '<div class="kb"><strong>' + esc(k.name) + '</strong><span class="meta">✓ Saiu às ' + esc(k.out) + (k.pick ? ' com ' + esc(k.pick) : '') + '</span></div><span class="chip left">Saiu</span></div></article>').join('') : '');
 }
 
@@ -459,7 +472,7 @@ function renderTia(me) {
     tabbar = true; head = bandTia(t);
     if (s.tab === 'salas') {
       const ent = KIDS.filter(came).length, ins = KIDS.filter(k => k.status === 'in').length, lft = KIDS.filter(k => k.status === 'left').length;
-      body = '<div><h2>' + esc(state.svc) + '</h2><p class="sub">' + esc(todayLong()) + '</p></div>' + (state.open ? '<button type="button" class="btn sm" data-ciqr>' + IC.qr + 'QR Code de check-in dos pais</button>' : '') + (KIDS.some(birthToday) ? '<section class="bdbanner"><strong>🎂 Aniversariantes de hoje</strong><span>' + KIDS.filter(birthToday).map(k => esc(firstName(k)) + ' (' + esc(room(k.room).name) + ')').join(', ') + '</span></section>' : '') + '<div class="sum3"><div><b>' + ent + '</b><span>check-ins</span></div><div class="in"><b>' + ins + '</b><span>em sala</span></div><div class="out"><b>' + lft + '</b><span>check-out</span></div></div>' + tsearch() + ((s.q || '').trim() ? tresults() : '<p class="sec">Salas</p>' + ROOMS.map(r => { const c = inRoom(r.id); return '<button type="button" class="roomcard" data-troom="' + esc(r.id) + '"><div class="row"><strong>' + esc(r.name) + '</strong><span class="chip' + (c >= r.cap ? ' sun' : '') + '">' + c + '/' + r.cap + (c >= r.cap ? ' · lotada' : '') + '</span></div><span class="meta">' + esc(r.ages) + '</span></button>'; }).join(''));
+      body = '<div><h2>' + esc(state.svc) + '</h2><p class="sub">' + esc(todayLong()) + '</p></div>' + (state.open ? '<button type="button" class="btn sm" data-ciqr>' + IC.qr + 'QR Code de check-in dos pais</button>' : '') + (KIDS.some(birthToday) ? '<section class="bdbanner"><strong>🎂 Aniversariantes de hoje</strong><span>' + KIDS.filter(birthToday).map(k => esc(firstName(k)) + ' (' + esc(room(k.room).name) + ')').join(', ') + '</span></section>' : '') + '<div class="sum3"><div><b>' + ent + '</b><span>check-ins</span></div><div class="in"><b>' + ins + '</b><span>em sala</span></div><div class="out"><b>' + lft + '</b><span>check-out</span></div></div>' + tsearch() + ((s.q || '').trim() ? tresults() : '<p class="sec">Salas</p>' + ROOMS.map(r => { const c = inRoom(r.id); return '<button type="button" class="roomcard" data-troom="' + esc(r.id) + '"><span class="ricon">' + roomIcon(r.id) + '</span><span class="rtxt"><span class="row"><strong>' + esc(r.name) + '</strong><span class="chip' + (c >= r.cap ? ' sun' : '') + '">' + c + '/' + r.cap + (c >= r.cap ? ' · lotada' : '') + '</span></span><span class="meta">' + esc(r.ages) + '</span></span><span class="rchev">' + IC.chev + '</span></button>'; }).join(''));
     } else if (s.tab === 'avisos') {
       const all = liveAlerts().slice().reverse();
       body = '<div><h2>Avisos enviados</h2><p class="sub">Acompanhe quem já respondeu.</p></div>' + (all.length ? all.map(a => '<article class="trow"><div class="time">' + esc(a.time) + ' · ' + esc(a.by || 'Equipe') + '</div><div><strong>' + esc(kid(a.kid).name) + '</strong><div>' + esc(a.text) + '</div></div><span>' + (a.reply ? '<span class="chip ok">Responsável a caminho</span>' : '<span class="chip sun">Sem resposta ainda</span>') + '</span></article>').join('') : '<p class="hint">Ainda não há avisos neste culto.</p>');
@@ -495,11 +508,11 @@ function visitorsTab() {
 // quem é da equipe e também responsável por uma família troca de área sem sair da conta
 function withSwitch(html, u) {
   if (u && STAFF_ROLES.includes(u.role) && html.indexOf('class="tabbar"') >= 0) {
-    return html.replace('<div class="scr">', '<div class="modebar" role="group" aria-label="Trocar de área"><button type="button" aria-pressed="true">Minha sala</button><button type="button" data-goto="gestao.html" aria-pressed="false">Painel de administração</button></div><div class="scr">');
+    return html.replace('<div class="scr">', '<div class="modebar" role="group" aria-label="Trocar de área"><button type="button" aria-pressed="true">' + IC.users + 'Minha sala</button><button type="button" data-goto="gestao.html" aria-pressed="false">' + IC.gear + 'Painel de administração</button></div><div class="scr">');
   }
   if (!u || !u.fam || html.indexOf('class="tabbar"') < 0) return html;
-  const b = (m, l) => '<button type="button" data-mode="' + m + '" aria-pressed="' + (state.mode === m) + '">' + l + '</button>';
-  return html.replace('<div class="scr">', '<div class="modebar" role="group" aria-label="Trocar de área">' + b('equipe', 'Equipe') + b('familia', 'Minha família') + '</div><div class="scr">');
+  const b = (m, l, i) => '<button type="button" data-mode="' + m + '" aria-pressed="' + (state.mode === m) + '">' + i + l + '</button>';
+  return html.replace('<div class="scr">', '<div class="modebar" role="group" aria-label="Trocar de área">' + b('equipe', 'Equipe', IC.users) + b('familia', 'Minha família', IC.home) + '</div><div class="scr">');
 }
 
 /* Primeira tela depois do login: trocar a senha provisória, aceitar o uso dos dados, ativar avisos e instalar o app */
