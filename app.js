@@ -70,7 +70,12 @@ const LIVE_MS = 14 * 3600 * 1000;
 const liveAlerts = () => state.alerts.filter(a => !a.at || Date.now() - a.at < LIVE_MS);
 const rnd4 = () => { try { return 1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000; } catch (e) { return 1000 + Math.floor(Math.random() * 9000); } };
 const normCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const codeOk = (typed, code) => { const t = normCode(typed), c = normCode(code); return !!t && (t === c || (/^\d{4,}$/.test(t) && c.endsWith(t))); };
+// código de retirada: muda a cada check-in, então um QR Code fotografado em outro culto não serve mais
+const newCode = () => { let n; try { n = crypto.getRandomValues(new Uint32Array(1))[0] % 900000; } catch (e) { n = Math.floor(Math.random() * 900000); } return 'R-' + (100000 + n); };
+// digitado: o código inteiro ou só os números (6 dígitos; códigos antigos de 4 dígitos ainda valem até o próximo check-in)
+const codeOk = (typed, code) => { const t = normCode(typed), c = normCode(code), cd = (c.match(/\d+$/) || [''])[0]; return !!t && !!c && (t === c || (/^\d{4,}$/.test(t) && t === cd)); };
+// entrou no culto (está ou esteve em sala). Visitante aguardando confirmação na entrada não conta.
+const came = k => k.status === 'in' || k.status === 'left';
 const hm = n => { const h = Math.floor(n / 60); return (h ? h + 'h ' : '') + (n % 60) + 'min'; };
 const tiaOf = id => TIAS.find(x => x.id === id);
 const tia = () => TIAS.find(x => x.id === state.tia);
@@ -107,8 +112,9 @@ const waLink = (ph, text) => 'https://wa.me/' + waNum(ph) + '?text=' + encodeURI
 const birthMsg = (k, f) => 'Olá, família ' + (f ? f.name : '') + '! 🎉 O Ministério Infantil quer parabenizar o(a) ' + firstName(k) + ' pelo aniversário' + (bdInfo(k) ? ' (' + bdInfo(k).label + ')' : '') + '. Que Deus abençoe muito essa nova fase! Um abraço, Verbo Crianças.';
 const missMsg = (k, f) => 'Olá, família ' + (f ? f.name : '') + '! Sentimos a falta do(a) ' + firstName(k) + ' aqui no Ministério Infantil. Está tudo bem? Será uma alegria ver vocês no próximo culto. Um abraço, Verbo Crianças.';
 function lastVisit(k) {
-  const v = visitsOf(k); if (!v.length) return null; const m = String(v[v.length - 1].d || '').match(/^(\d{2})\/(\d{2})/); if (!m) return null;
-  const t = todayMid(); let d = new Date(t.getFullYear(), +m[2] - 1, +m[1]); if (d > t) d = new Date(t.getFullYear() - 1, +m[2] - 1, +m[1]);
+  const v = visitsOf(k); if (!v.length) return null; const lv = v[v.length - 1], m = String(lv.d || '').match(/^(\d{2})\/(\d{2})/); if (!m) return null;
+  const t = todayMid(), km = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lv.k || '');
+  let d = km ? new Date(+km[1], +km[2] - 1, +km[3]) : new Date(t.getFullYear(), +m[2] - 1, +m[1]); if (!km && d > t) d = new Date(t.getFullYear() - 1, +m[2] - 1, +m[1]);
   return { date: d, days: Math.round((t - d) / 864e5), label: m[1] + '/' + m[2] };
 }
 const absentKids = () => KIDS.filter(k => !k.visitor && k.status === 'out').map(k => ({ k, lv: lastVisit(k) })).filter(x => x.lv && x.lv.days >= 21).sort((a, b) => b.lv.days - a.lv.days);
@@ -210,7 +216,7 @@ const IC = {
 };
 
 function doCheckIn(k, by) {
-  k.status = 'in'; k.time = now(); k.out = ''; k.by = by; k.day = todayKey(); if (k.pick) k.pick = '';
+  k.status = 'in'; k.time = now(); k.out = ''; k.by = by; k.day = todayKey(); k.code = newCode(); if (k.pick) k.pick = '';
 }
 
 function statusChip(k) {
@@ -371,7 +377,7 @@ function screenDetail(k, staff) {
     (bdInfo(k) ? '<p class="hint">🎂 Aniversário: ' + esc(bdInfo(k).label) + ' · ' + turnLabel(bdInfo(k).turning).replace('faz', 'completa') + (bdInfo(k).days ? ' (em ' + bdInfo(k).days + ' dias)' : ' (hoje!)') + '</p>' : '') + '<div class="care"><strong>Cuidados da criança</strong><span><b>Restrições alimentares:</b> ' + esc(k.note || 'Nenhuma informada') + '</span><span><b>Observações:</b> ' + esc(k.obs || 'Nenhuma') + '</span><span><b>Necessidades específicas:</b> ' + esc(k.needs || 'Não informado') + '</span></div>' +
     (k.status !== 'out' ? '<div class="kv"><div><small>Check-in</small><strong>' + esc(k.time) + '</strong></div><div><small>Check-out</small><strong>' + esc(k.out || 'Ainda na sala') + '</strong></div>' +
       '<div class="full"><small>Tempo de permanência</small><strong>' + dur(k.time, k.out || now()) + (k.out ? '' : ' até agora') + '</strong></div>' +
-      '<div class="full"><small>Identificação da criança</small><strong>#' + esc(k.code) + '</strong></div></div>' : '') +
+      (!staff && k.code ? '<div class="full"><small>Código de retirada de hoje</small><strong>#' + esc(k.code) + '</strong></div>' : '') + '</div>' : '') +
     (staff && k.status === 'in' ? '<div class="actions"><button type="button" class="btn hl" data-alert="' + esc(k.id) + '">Avisar pais</button><button type="button" class="btn" data-out="' + esc(k.id) + '">Check-out</button><button type="button" class="btn" data-move="' + esc(k.id) + '">Transferir de sala</button></div>' : '');
 }
 
@@ -437,7 +443,7 @@ function roomView(rid) {
   return '<section class="roomhead"><div><small>' + (mineRoom ? 'Minha sala' : 'Sala') + '</small><h2>' + esc(r.name) + '</h2><p>' + esc(r.ages) + (mineRoom ? ' · ' + esc(t.name) : '') + '</p></div>' +
     '<div class="big"><b>' + c + '</b><span>de ' + r.cap + ' vagas' + (c >= r.cap ? ' · lotada' : '') + '</span></div><div class="occ" aria-hidden="true"><i class="' + (c >= r.cap ? 'full' : '') + '" style="width:' + pct + '%"></i></div>' +
     '<div class="pills2"><span class="chip ' + (state.open ? 'ok' : 'sun') + '">' + (state.open ? 'Check-in aberto' : 'Check-in fechado') + '</span>' + (alg ? '<span class="chip hot">' + alg + ' com alergia</span>' : '') + (lf.length ? '<span class="chip left">' + lf.length + (lf.length > 1 ? ' já saíram' : ' já saiu') + '</span>' : '') + '</div></section>' +
-    '<p class="sec">Em sala (' + c + ')</p>' + (inn.length ? inn.map(k => kidRow(k)).join('') : '<p class="hint">Ainda não há crianças nesta sala.</p>') +
+    waitHtml(rid) + '<p class="sec">Em sala (' + c + ')</p>' + (inn.length ? inn.map(k => kidRow(k)).join('') : '<p class="hint">Ainda não há crianças nesta sala.</p>') +
     (exp.length ? '<p class="sec">Esperadas (' + exp.length + ')</p>' + exp.map(k => '<article class="kc out"><div class="kh">' + avatar(k) + '<div class="kb"><strong>' + esc(k.name) + '</strong><span class="meta">' + esc(ageOf(k)) + '</span></div><button type="button" class="btn primary sm" data-tin="' + esc(k.id) + '"' + (state.open && c < r.cap ? '' : ' disabled') + '>Check-in</button></div>' + algBox(k) + '</article>').join('') : '') +
     (lf.length ? '<p class="sec">Já saíram (' + lf.length + ')</p>' + lf.map(k => '<article class="kc left"><div class="kh">' + avatar(k, 'sm') + '<div class="kb"><strong>' + esc(k.name) + '</strong><span class="meta">✓ Saiu às ' + esc(k.out) + (k.pick ? ' com ' + esc(k.pick) : '') + '</span></div><span class="chip left">Saiu</span></div></article>').join('') : '');
 }
@@ -452,7 +458,7 @@ function renderTia(me) {
   else {
     tabbar = true; head = bandTia(t);
     if (s.tab === 'salas') {
-      const ent = KIDS.filter(k => k.status !== 'out').length, ins = KIDS.filter(k => k.status === 'in').length, lft = KIDS.filter(k => k.status === 'left').length;
+      const ent = KIDS.filter(came).length, ins = KIDS.filter(k => k.status === 'in').length, lft = KIDS.filter(k => k.status === 'left').length;
       body = '<div><h2>' + esc(state.svc) + '</h2><p class="sub">' + esc(todayLong()) + '</p></div>' + (state.open ? '<button type="button" class="btn sm" data-ciqr>' + IC.qr + 'QR Code de check-in dos pais</button>' : '') + (KIDS.some(birthToday) ? '<section class="bdbanner"><strong>🎂 Aniversariantes de hoje</strong><span>' + KIDS.filter(birthToday).map(k => esc(firstName(k)) + ' (' + esc(room(k.room).name) + ')').join(', ') + '</span></section>' : '') + '<div class="sum3"><div><b>' + ent + '</b><span>check-ins</span></div><div class="in"><b>' + ins + '</b><span>em sala</span></div><div class="out"><b>' + lft + '</b><span>check-out</span></div></div>' + tsearch() + ((s.q || '').trim() ? tresults() : '<p class="sec">Salas</p>' + ROOMS.map(r => { const c = inRoom(r.id); return '<button type="button" class="roomcard" data-troom="' + esc(r.id) + '"><div class="row"><strong>' + esc(r.name) + '</strong><span class="chip' + (c >= r.cap ? ' sun' : '') + '">' + c + '/' + r.cap + (c >= r.cap ? ' · lotada' : '') + '</span></div><span class="meta">' + esc(r.ages) + '</span></button>'; }).join(''));
     } else if (s.tab === 'avisos') {
       const all = liveAlerts().slice().reverse();
@@ -467,11 +473,23 @@ function renderTia(me) {
   return '<div class="app">' + head + '<div class="scr">' + body + '</div>' + fab + tb + '</div>';
 }
 
+function waitHtml(rid) {
+  const w = KIDS.filter(k => k.status === 'wait' && (!rid || k.room === rid));
+  if (!w.length) return '';
+  return '<section class="panel notice" role="status"><div><strong>' + w.length + (w.length > 1 ? ' visitantes aguardam' : ' visitante aguarda') + ' na entrada</strong><p class="meta">Confira a criança e o QR Code no celular do responsável antes de confirmar.</p></div></section>' +
+    w.map(k => '<article class="kc"><div class="kh">' + avatar(k) + '<div class="kb"><strong>' + esc(k.name) + '</strong><span class="meta">' + esc(ageOf(k)) + ' · ' + esc(room(k.room).name) + ' · ' + esc(k.by) + ' · ' + esc(k.time) + '</span>' + (k.note ? '<span class="meta">Cuidados: ' + esc(k.note) + '</span>' : '') + '</div></div><div class="actions"><button type="button" class="btn primary sm" data-vok="' + esc(k.id) + '">Confirmar entrada</button><button type="button" class="btn sm" data-vno="' + esc(k.id) + '">Recusar</button></div></article>').join('');
+}
+function confirmVisitor(k) {
+  if (!k || k.status !== 'wait') { toast('Este cadastro já foi tratado.'); render(); return; }
+  if (inRoom(k.room) >= room(k.room).cap) { toast(room(k.room).name + ' está lotada. Chame um apoio antes de continuar.'); return; }
+  k.status = 'in'; k.time = now(); log((tia() || {}).name || actor(), 'Confirmou a entrada do visitante ' + k.name + ' (' + room(k.room).name + ').');
+  render(); toast('Entrada de ' + k.name.split(' ')[0] + ' confirmada.');
+}
 function visitorsTab() {
-  return '<div><h2>Visitantes</h2><p class="sub">O visitante aponta a câmera do celular para o QR Code e faz o check-in sozinho, sem baixar nada.</p></div>' +
+  return '<div><h2>Visitantes</h2><p class="sub">O visitante aponta a câmera do celular para o QR Code e faz o cadastro sozinho, sem baixar nada.</p></div>' + waitHtml() +
     '<section class="card qrcard">' + qr(visitorUrl()) + '<p class="meta">Mostre esta tela na entrada ou imprima e fixe o QR Code.</p>' +
     '<div class="actions"><a class="btn primary" href="' + esc(visitorUrl()) + '" target="_blank" rel="noopener">Abrir página do visitante</a><button type="button" class="btn" data-print>Imprimir</button></div></section>' +
-    '<p class="sec">Como funciona</p><ol class="steps"><li>O visitante escaneia o QR Code com a câmera do celular.</li><li>Preenche o nome, a criança e a idade em um minuto.</li><li>A criança aparece na lista da sala certa, e a família recebe um QR Code de retirada.</li></ol>';
+    '<p class="sec">Como funciona</p><ol class="steps"><li>O visitante escaneia o QR Code com a câmera do celular.</li><li>Preenche o nome, a criança e a idade em um minuto.</li><li>A família recebe um QR Code e mostra na entrada da sala.</li><li>A equipe confirma a entrada aqui ou lendo o QR Code. Só então a criança entra na lista da sala.</li></ol>';
 }
 
 // quem é da equipe e também responsável por uma família troca de área sem sair da conta
@@ -537,23 +555,25 @@ function staleHtml() {
 }
 // zera as salas, guarda o total do culto e fecha o check-in
 function endService() {
-  const act = KIDS.filter(k => k.status !== 'out');
-  if (!act.length) return false;
+  const act = KIDS.filter(came), wait = KIDS.filter(k => k.status === 'wait');
+  if (!act.length && !wait.length) return false;
   const ds = act.filter(k => k.time).map(k => Math.max(0, mins(k.out || now()) - mins(k.time)));
-  const dk = (act.find(k => k.day) || {}).day, label = dk ? dk.slice(8) + '/' + dk.slice(5, 7) : todayShort();
-  const row = { d: label, c: act.length, v: act.filter(k => k.visitor).length, avg: ds.length ? hm(Math.round(ds.reduce((x, y) => x + y, 0) / ds.length)) : '—', ts: Date.now() };
-  const prev = state.hist.find(h => h.d === label);
-  if (prev) { prev.c += row.c; prev.v += row.v; prev.avg = row.avg; prev.ts = row.ts; } else state.hist.push(row);
+  const dk = (act.find(k => k.day) || {}).day || todayKey(), label = dk.slice(8) + '/' + dk.slice(5, 7);
+  const row = { d: label, k: dk, c: act.length, v: act.filter(k => k.visitor).length, avg: ds.length ? hm(Math.round(ds.reduce((x, y) => x + y, 0) / ds.length)) : '—', ts: Date.now() };
+  // mesmo dia (dois cultos): soma. Registros antigos, só com dia e mês, contam como o mesmo dia só se forem dos últimos 2 dias
+  const prev = act.length ? state.hist.find(h => h.k ? h.k === dk : (h.d === label && row.ts - (h.ts || 0) < 2 * 864e5)) : null;
+  if (prev) { prev.c += row.c; prev.v += row.v; prev.avg = row.avg; prev.ts = row.ts; prev.k = dk; } else if (act.length) state.hist.push(row);
   act.forEach(k => {
-    if (k.time && !visitsOf(k).some(v => v.d === label)) k.visits = visitsOf(k).concat({ d: label, i: k.time, o: k.out || now() }).slice(-60);
-    k.status = 'out'; k.time = ''; k.out = ''; k.by = ''; k.day = ''; if (k.pick) k.pick = ''; if (k.moved) k.moved = '';
+    const kd = k.day || dk, kl = kd.slice(8) + '/' + kd.slice(5, 7);
+    if (k.time && !visitsOf(k).some(v => v.k === kd)) k.visits = visitsOf(k).concat({ d: kl, k: kd, i: k.time, o: k.out || now() }).slice(-60);
   });
+  act.concat(wait).forEach(k => { k.status = 'out'; k.time = ''; k.out = ''; k.by = ''; k.day = ''; k.code = ''; if (k.pick) k.pick = ''; if (k.moved) k.moved = ''; });
   state.open = false;
   log(actor(), 'Culto encerrado: ' + row.c + ' crianças, ' + row.v + ' visitantes.');
   return true;
 }
 function freqRows() {
-  const entered = KIDS.filter(k => k.status !== 'out').length, vis = KIDS.filter(k => k.visitor && k.status !== 'out').length;
+  const entered = KIDS.filter(came).length, vis = KIDS.filter(k => k.visitor && came(k)).length;
   const past = (cloudOn() ? [] : PAST.slice().reverse()).concat(state.hist.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0)));
   return past.slice(-7).concat([{ d: 'Hoje', c: entered, v: vis, today: true }]);
 }
@@ -565,14 +585,21 @@ function freqChart() {
   }).join('') + '</div><div class="legend"><span><i style="background:var(--navy)"></i>Crianças</span><span><i style="background:var(--yellow)"></i>Visitantes</span><span><i style="background:var(--sky)"></i>Culto de hoje</span></div>';
 }
 
+// criança cresceu e a sala pela idade mudou (a coordenação decide; "manter" vale até a próxima faixa de idade)
+const roomOff = () => KIDS.filter(k => !k.visitor && k.birth && validBirth(k.birth) && roomForAge(ageNum(k)) !== k.room && k.keep !== roomForAge(ageNum(k)));
+function roomAgeHtml() {
+  const l = roomOff(); if (!l.length || !canManage()) return '';
+  return '<section class="panel"><h2>Mudança de sala pela idade (' + l.length + ')</h2><p class="meta">Estas crianças fizeram aniversário e a idade já é de outra sala.</p>' +
+    l.map(k => { const to = roomForAge(ageNum(k)); return '<article class="kc"><div class="kh">' + avatar(k, 'sm') + '<div class="kb"><strong>' + esc(k.name) + '</strong><span class="meta">' + esc(ageOf(k)) + ' · hoje em ' + esc(room(k.room).name) + '</span></div></div><div class="actions"><button type="button" class="btn primary sm" data-rmove="' + esc(k.id) + '">Mudar para ' + esc(room(to).name) + '</button><button type="button" class="btn sm" data-rkeep="' + esc(k.id) + '">Manter em ' + esc(room(k.room).name) + '</button></div></article>'; }).join('') + '</section>';
+}
 function pendNotice() {
   const me = sessUser('gestao'), n = USERS.filter(u => u.pending && !u.active).length;
   if (!me || me.role !== 'admin' || !n) return '';
   return '<section class="panel notice" role="alert"><div><strong>' + n + (n > 1 ? ' pessoas aguardam' : ' pessoa aguarda') + ' autorização</strong><p class="meta">Tias e tios que se cadastraram pelo app. Abra Acessos para autorizar.</p></div><button type="button" class="btn sm primary" data-gs="acessos">Ver cadastros</button></section>';
 }
 function gPainel() {
-  const inside = KIDS.filter(k => k.status === 'in').length, entered = KIDS.filter(k => k.status !== 'out').length;
-  const left = KIDS.filter(k => k.status === 'left').length, vis = KIDS.filter(k => k.visitor && k.status !== 'out').length;
+  const inside = KIDS.filter(k => k.status === 'in').length, entered = KIDS.filter(came).length;
+  const left = KIDS.filter(k => k.status === 'left').length, vis = KIDS.filter(k => k.visitor && came(k)).length;
   const alg = KIDS.filter(k => k.status === 'in' && k.note).length;
   const rooms = ROOMS.map(r => {
     const c = inRoom(r.id), tt = TIAS.find(x => x.room === r.id), pct = r.cap ? Math.min(100, Math.round(c / r.cap * 100)) : 0;
@@ -583,7 +610,7 @@ function gPainel() {
   const bt = KIDS.filter(birthToday), bm = KIDS.filter(k => { const b = bdInfo(k); return b && b.days <= 30; }).length, ab = absentKids().length;
   const care = '<section class="care2"><button type="button" class="tile" data-gs="aniversarios"><span class="ic">' + IC.cake + '</span><span><b>' + bm + '</b><small>aniversários em 30 dias</small></span></button><button type="button" class="tile" data-gs="aniversarios" data-bfset="ausentes"><span class="ic">' + IC.kid + '</span><span><b>' + ab + '</b><small>sem vir há 3 semanas</small></span></button></section>' +
     (bt.length ? '<section class="bdbanner"><strong>🎂 Aniversariantes de hoje</strong><span>' + bt.map(k => esc(firstName(k)) + ' (' + bdInfo(k).turning + ')').join(', ') + '</span></section>' : '');
-  return '<div><h1>Painel</h1><p class="sub">' + esc(state.svc) + ' · ' + esc(todayLong()) + '</p></div>' + pendNotice() + staleHtml() + care +
+  return '<div><h1>Painel</h1><p class="sub">' + esc(state.svc) + ' · ' + esc(todayLong()) + '</p></div>' + pendNotice() + staleHtml() + waitHtml() + roomAgeHtml() + care +
     '<section class="stats" aria-label="Indicadores"><div class="stat main"><b>' + inside + '</b><span>em sala agora</span></div><div class="stat"><b>' + entered + '</b><span>entraram hoje</span></div><div class="stat"><b>' + left + '</b><span>já saíram</span></div><div class="stat"><b>' + vis + '</b><span>visitantes</span></div><div class="stat' + (alg ? ' warn' : '') + '"><b>' + alg + '</b><span>com alergia em sala</span></div></section>' +
     '<div class="two"><section class="panel"><h2>Check-in do culto</h2><div class="form inline svcf"><label>Nome do culto<input type="text" maxlength="60" data-svcname value="' + esc(state.svc) + '"></label><label>Check-in começa às<input type="text" maxlength="10" placeholder="08:30" data-opens value="' + esc(state.opens) + '"></label></div><p class="meta">' + (state.open ? 'Aberto: as famílias já podem fazer check-in lendo o QR Code abaixo.' : 'Fechado: as famílias ainda não conseguem entrar.') + '</p>' + (state.open ? '<button type="button" class="btn sm" data-ciqr>' + IC.qr + 'Ver QR Code de check-in</button>' : '') + '<div class="actions"><button type="button" class="btn ' + (state.open ? '' : 'hl') + '" data-toggle>' + (state.open ? 'Check-in aberto · fechar' : 'Check-in fechado · abrir') + '</button><button type="button" class="btn" data-endservice>Encerrar culto</button></div><p class="meta">Ao encerrar, as salas zeram, o check-in fecha e o total do dia vai para os relatórios.</p></section>' +
     '<section class="panel"><div class="vqrow">' + qr(visitorUrl()) + '<div><h2>QR Code para visitantes</h2><p class="meta">Imprima e fixe na entrada. A equipe também tem este QR Code no app, na aba Visitantes.</p><a class="btn sm" href="' + esc(visitorUrl()) + '" target="_blank" rel="noopener">Abrir página do visitante</a></div></div></section></div>' +
@@ -687,7 +714,7 @@ function gAgenda() {
 }
 
 function gRelatorios() {
-  const entered = KIDS.filter(k => k.status !== 'out').length, vis = KIDS.filter(k => k.visitor && k.status !== 'out').length;
+  const entered = KIDS.filter(came).length, vis = KIDS.filter(k => k.visitor && came(k)).length;
   const rows = [{ d: todayShort() + ' (hoje)', c: entered, v: vis, avg: 'em andamento' }].concat(state.hist.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 12), cloudOn() ? [] : PAST);
   const max = Math.max(50, ...rows.map(r => r.c));
   return '<div><h1>Relatórios</h1><p class="sub">Presença por culto. ' + (cloudOn() ? 'O total de cada culto é guardado quando você usa Encerrar culto, no painel.' : 'Os cultos anteriores são dados de exemplo.') + '</p></div>' +
@@ -763,9 +790,10 @@ function renderVisitor() {
   if (state.visit) {
     const k = kid(state.visit), f = fam(k.fam), g = first(guards(f)[0]);
     const als = kidAlerts(k.id).slice().reverse();
-    return '<div class="phone"><div class="vok">' + IC.check + '<h1>Tudo certo, ' + esc(g) + '!</h1><p class="sub">O check-in de ' + esc(k.name.split(' ')[0]) + ' foi confirmado. Sejam bem-vindos!</p></div>' +
+    const wt = k.status === 'wait';
+    return '<div class="phone"><div class="vok">' + IC.check + '<h1>' + (wt ? 'Quase lá, ' : 'Tudo certo, ') + esc(g) + '!</h1><p class="sub">' + (wt ? 'Mostre o QR Code abaixo à equipe na entrada da sala ' + esc(room(k.room).name) + '. Ela confirma a entrada de ' + esc(k.name.split(' ')[0]) + ' na hora.' : 'A entrada de ' + esc(k.name.split(' ')[0]) + ' foi confirmada. Sejam bem-vindos!') + '</p></div>' +
       '<section class="ticket"><div class="th">' + avatar(k, 'lg') + '<div><strong>' + esc(k.name) + '</strong><small>' + esc(ageOf(k)) + ' · Sala ' + esc(room(k.room).name) + '</small></div></div>' +
-      '<div class="tb"><p class="sec">QR Code de retirada</p>' + qr(k.code) + '<div class="code">' + esc(k.code) + '</div><p class="meta">Mostre este código à equipe na saída. Só quem fez o cadastro pode retirar a criança. Dica: tire um print desta tela.</p></div></section>' +
+      (k.code ? '<div class="tb"><p class="sec">' + (wt ? 'QR Code de entrada e retirada' : 'QR Code de retirada') + '</p>' + qr(k.code) + '<div class="code">' + esc(k.code) + '</div><p class="meta">' + (wt ? 'Mostre na entrada e de novo na saída.' : 'Mostre este código à equipe na saída.') + ' Só quem fez o cadastro pode retirar a criança. Dica: tire um print desta tela.</p></div>' : '<div class="tb"><p class="meta">' + (k.status === 'left' ? 'Retirada concluída. Até a próxima!' : 'Culto encerrado.') + '</p></div>') + '</section>' +
       '<p class="meta">Deixe esta página aberta durante o culto. Se a equipe precisar de você, o aviso aparece aqui e, se você permitir notificações no navegador, também chega como notificação. Você não precisou baixar nenhum aplicativo.</p>' +
       '<p class="sec">Avisos da equipe</p>' + (als.length ? als.map(a => alertCard(a, true)).join('') : '<p class="hint">Ainda não há avisos.</p>') +
       '<div class="actions"><button type="button" class="btn primary wide" data-newvisit>Cadastrar outra criança</button></div></div>';
@@ -797,9 +825,9 @@ function submitVisitor() {
   const go = () => {
     const owner = cloudOn() ? Cloud.uid() : undefined, fid = 'v' + uid8();
     FAMS.push({ id: fid, name: g, visitor: true, owner, phone: p, guardians: [g + ' (responsável)'] });
-    const k = { id: 'kv' + uid8(), name: n, age: ageLabel(a), room: rid, fam: fid, owner, note, obs: '', status: 'in', time: now(), out: '', by: g, code: 'VIS-' + rnd4(), visitor: true, day: todayKey() };
-    KIDS.push(k); state.visit = k.id; log('Visitante', 'Check-in de ' + n + ' (' + room(rid).name + ').'); submitting = false; render();
-    toast('Check-in feito. A equipe já viu ' + n.split(' ')[0] + ' na lista.');
+    const k = { id: 'kv' + uid8(), name: n, age: ageLabel(a), room: rid, fam: fid, owner, note, obs: '', status: 'wait', time: now(), out: '', by: g, code: newCode(), visitor: true, day: todayKey() };
+    KIDS.push(k); state.visit = k.id; log('Visitante', 'Cadastro de ' + n + ' (' + room(rid).name + '), aguardando a equipe na entrada.'); submitting = false; render();
+    toast('Cadastro enviado.');
   };
   submitting = true;
   const btn = document.querySelector('#vf [type=submit]'); if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
@@ -897,6 +925,10 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button, [data-close]'); if (!t) return;
   const d = t.dataset, p = state.p, ts = state.t;
   if ('print' in d) { window.print(); return; }
+  if (d.vok) { confirmVisitor(KIDS.find(k => k.id === d.vok)); return; }
+  if (d.vno) { const k = KIDS.find(x => x.id === d.vno); if (!k || k.status !== 'wait') return render(); k.status = 'out'; k.time = ''; k.code = ''; log((tia() || {}).name || actor(), 'Recusou o cadastro de visitante ' + k.name + '.'); render(); toast('Cadastro recusado. A criança não entrou na lista da sala.'); return; }
+  if (d.rmove) { const k = KIDS.find(x => x.id === d.rmove); if (!k) return; const to = roomForAge(ageNum(k)); log(actor(), 'Mudou ' + k.name + ' de ' + room(k.room).name + ' para ' + room(to).name + ' (idade).'); k.room = to; delete k.keep; render(); toast(k.name.split(' ')[0] + ' agora é da sala ' + room(to).name + '.'); return; }
+  if (d.rkeep) { const k = KIDS.find(x => x.id === d.rkeep); if (!k) return; k.keep = roomForAge(ageNum(k)); log(actor(), 'Manteve ' + k.name + ' na sala ' + room(k.room).name + '.'); render(); return; }
   if ('newvisit' in d) { state.visit = null; return render(); }
   if ('pushon' in d) { Cloud.enablePush().then(r => { toast(r.ok ? 'Notificações ativadas neste aparelho.' : r.err); render(); }); return; }
   if ('regtia' in d) { state.lreg = true; state.lok = ''; state.lerr.reg = null; return render(); }
@@ -1086,11 +1118,11 @@ document.addEventListener('click', e => {
     if (!byCode && !s.nocode) { s.codeErr = true; render(); return; }
     if (k.status !== 'in') { state.sheet = null; render(); toast('Esta criança já não está em sala.'); return; }
     const gn = g.split(' (')[0];
-    k.status = 'left'; k.out = now(); k.pick = gn; state.sheet = null;
-    log(tia().name, 'Check-out de ' + k.name + ' com ' + gn + (byCode ? ' (código conferido).' : ' (sem código, documento conferido).')); render();
+    k.status = 'left'; k.out = now(); k.pick = gn; k.code = ''; state.sheet = null;
+    log((tia() || {}).name || actor(), 'Check-out de ' + k.name + ' com ' + gn + (byCode ? ' (código conferido).' : ' (sem código, documento conferido).')); render();
     toast(k.name.split(' ')[0] + ' saiu com ' + gn); return;
   }
-  if (d.reply) { const a = state.alerts.find(x => x.id === d.reply); if (!a) return; a.reply = true; a.seen = true; if (cloudOn()) { const rk = kid(a.kid); Cloud.pushStaff('A família de ' + rk.name.split(' ')[0] + ' está indo buscar.'); } render(); toast('A equipe foi avisada de que você está indo.'); return; }
+  if (d.reply) { const a = state.alerts.find(x => x.id === d.reply); if (!a) return; a.reply = true; a.seen = true; if (cloudOn()) { const rk = kid(a.kid); Cloud.pushStaff('A família de ' + rk.name.split(' ')[0] + ' está indo buscar.', rk.room); } render(); toast('A equipe foi avisada de que você está indo.'); return; }
 });
 let loginBusy = false;
 document.addEventListener('submit', e => {
@@ -1368,6 +1400,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.shee
 
 if ($('#logo-h')) $('#logo-h').innerHTML = logoH();
 if (cloudOn()) Cloud.boot();
+if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 render();
 
 
@@ -1453,6 +1486,7 @@ const Scanner = (function () {
     if (mode === 'in') return handleIn(text);
     const code = normCode(text), k = KIDS.find(x => normCode(x.code) === code);
     if (!k) { if (text === last && Date.now() - lastAt < 1500) return false; last = text; lastAt = Date.now(); say('QR Code não reconhecido. Peça o QR de retirada do app.', true); return false; }
+    if (k.status === 'wait') { stop(); confirmVisitor(k); return true; }
     if (k.status !== 'in') { stop(); toast(k.name.split(' ')[0] + ' já não está em sala.'); return true; }
     stop(); try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) { /* sem vibração */ }
     state.sheet = { type: 'out', kid: k.id, who: null, blocked: false, code: k.code, scanned: true }; render(); return true;

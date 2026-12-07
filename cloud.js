@@ -34,7 +34,7 @@
   const S = (v, n) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, n);
   function clean(col, o) {
     const txt = (keys, n) => keys.forEach(k => { if (k in o) o[k] = S(o[k], n); });
-    if (col === 'kids') { txt(['name', 'note', 'obs'], 300); txt(['age', 'room', 'fam', 'by', 'code', 'day', 'pick', 'birth', 'ciTok'], 100); txt(['needs', 'moved'], 300); if ('photo' in o && !(typeof o.photo === 'string' && o.photo.length <= 30000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(o.photo))) o.photo = ''; if ('visits' in o) o.visits = Array.isArray(o.visits) ? o.visits.slice(-60).map(v => ({ d: S(v && v.d, 10), i: S(v && v.i, 5), o: S(v && v.o, 5) })) : []; txt(['time', 'out'], 5); if ('status' in o && !['in', 'out', 'left'].includes(o.status)) o.status = 'out'; }
+    if (col === 'kids') { txt(['name', 'note', 'obs'], 300); txt(['age', 'room', 'fam', 'by', 'code', 'day', 'pick', 'birth', 'ciTok'], 100); txt(['needs', 'moved'], 300); if ('photo' in o && !(typeof o.photo === 'string' && o.photo.length <= 30000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(o.photo))) o.photo = ''; if ('visits' in o) o.visits = Array.isArray(o.visits) ? o.visits.slice(-60).map(v => { const x = { d: S(v && v.d, 10), i: S(v && v.i, 5), o: S(v && v.o, 5) }; if (v && v.k) x.k = S(v.k, 10); return x; }) : []; txt(['time', 'out'], 5); if ('status' in o && !['in', 'out', 'left', 'wait'].includes(o.status)) o.status = 'out'; txt(['keep'], 40); }
     else if (col === 'families') { txt(['name', 'phone'], 100); o.guardians = Array.isArray(o.guardians) ? o.guardians.slice(0, 20).map(g => S(g, 100)) : []; }
     else if (col === 'alerts') { txt(['text'], 500); txt(['time', 'kid', 'fam', 'by'], 100); if ('reply' in o) o.reply = o.reply === true; if ('seen' in o) o.seen = o.seen === true; if ('at' in o) o.at = +o.at || 0; }
     else if (col === 'events') { txt(['day', 'mon', 'w', 't', 'n'], 80); txt(['note'], 300); if ('ts' in o) o.ts = +o.ts || 0; }
@@ -185,7 +185,7 @@
     const res = { ok: [], err: '' };
     for (const id of ids) {
       const k = KIDS.find(x => x.id === id); if (!k || k.status !== 'out') continue;
-      const patch = { status: 'in', time: now(), out: '', by: S(by, 100), day: todayKey(), ciTok: S(tok, 16) };
+      const patch = { status: 'in', time: now(), out: '', by: S(by, 100), day: todayKey(), ciTok: S(tok, 16), code: newCode() };
       try { await db.collection('kids').doc(id).update(patch); Object.assign(k, patch); (last.kids || (last.kids = {}))[id] = stable(ser('kids', k)); res.ok.push(id); }
       catch (e) { res.err = e && e.code === 'permission-denied' ? 'denied' : 'net'; break; }
     }
@@ -201,10 +201,15 @@
       const seen = last[col] || (last[col] = {});
       cols[col].forEach(o => {
         if (!o.id) return;
-        const s = stable(ser(col, o));
-        if (seen[o.id] === s) return;
+        const s = stable(ser(col, o)), prev = seen[o.id];
+        if (prev === s) return;
         seen[o.id] = s;
-        db.collection(col).doc(o.id).set(JSON.parse(s), { merge: col === 'users' }).catch(e => fail(col, e));
+        const cur = JSON.parse(s), ref = db.collection(col).doc(o.id);
+        // registro novo: grava inteiro. Registro existente: só os campos que mudaram aqui
+        if (prev === undefined) return ref.set(cur, { merge: col === 'users' }).catch(e => fail(col, e));
+        const old = JSON.parse(prev), patch = {};
+        Object.keys(Object.assign({}, old, cur)).forEach(k => { if (stable(old[k]) !== stable(cur[k])) patch[k] = k in cur ? cur[k] : firebase.firestore.FieldValue.delete(); });
+        if (Object.keys(patch).length) ref.update(patch).catch(e => { if (e && e.code === 'not-found') ref.set(cur).catch(x => fail(col, x)); else fail(col, e); });
       });
       // o que foi excluído aqui some também do servidor
       if (['events', 'kids', 'families', 'tias'].includes(col)) Object.keys(seen).forEach(id => {
@@ -251,6 +256,8 @@
   function init() {
     firebase.initializeApp(cfg);
     auth = firebase.auth(); db = firebase.firestore();
+    // abre e mostra os dados mesmo com a internet da igreja instável; ao sair da conta, a cópia do aparelho é apagada
+    try { db.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn('cache', e && e.code)); } catch (e) { /* navegador sem suporte */ }
     auth.onAuthStateChanged(async u => { try { await (async () => {
       if (loggingIn) return;
       if (!u) { resetLocal(); C.anon = false; watchPublic(); render(); return; }
@@ -275,6 +282,7 @@
   }
 
   C.boot = function () {
+    try { const m = sessionStorage.getItem('vc-lerr'); if (m) { sessionStorage.removeItem('vc-lerr'); Object.keys(state.lerr).forEach(a => { if (a !== 'reg') state.lerr[a] = m; }); } } catch (e) { /* sem sessionStorage */ }
     [USERS, FAMS, KIDS, TIAS, EVENTS, state.alerts, state.audit, state.invites].forEach(a => a.splice(0, a.length));
     loadScripts(['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'])
       .then(init)
@@ -383,7 +391,13 @@
       return { err: msg(e) || 'Não foi possível enviar o cadastro.' };
     } finally { loggingIn = false; }
   };
-  C.logout = async function () { await dropPushDoc(); return auth ? auth.signOut() : undefined; };
+  C.logout = async function () {
+    await dropPushDoc();
+    if (!auth) return;
+    await auth.signOut();
+    // apaga a cópia dos dados das crianças guardada neste aparelho
+    try { stop(); await db.terminate(); await db.clearPersistence(); const m = Object.values(state.lerr).find(Boolean); if (m) sessionStorage.setItem('vc-lerr', m); location.reload(); } catch (e) { /* segue sem limpar */ }
+  };
   C.savePrefs = async function (prefs) {
     try { await db.collection('users').doc(C.profile.id).update({ prefs: { fotos: !!prefs.fotos } }); return { ok: true }; }
     catch (e) { return { err: msg(e) }; }
@@ -638,7 +652,9 @@
     if (!pushReady() || !C.profile) return false;
     const reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; swReg = reg;
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(cfg.vapidPublicKey) });
-    await db.collection('pushsubs').doc(await sha(sub.endpoint)).set({ fam: C.profile.fam || '', owner: C.profile.id, sub: JSON.stringify(sub.toJSON()), at: Date.now(), staff: C.profile.role !== 'pais' });
+    const doc = { fam: C.profile.fam || '', owner: C.profile.id, sub: JSON.stringify(sub.toJSON()), at: Date.now(), staff: C.profile.role !== 'pais' };
+    if (doc.staff && C.profile.tia) doc.tia = String(C.profile.tia);
+    await db.collection('pushsubs').doc(await sha(sub.endpoint)).set(doc);
     return true;
   }
 
@@ -668,9 +684,15 @@
     catch (e) { console.warn('Aviso por push não enviado', e); }
   };
   // a família responde "estou indo": a equipe recebe a notificação
-  C.pushStaff = async function (text) {
+  // só a equipe da sala da criança; se ninguém da sala tem avisos ativados, vai para toda a equipe
+  C.pushStaff = async function (text, roomId) {
     if (!cfg.pushUrl || !auth.currentUser) return;
-    try { await sendPush(await db.collection('pushsubs').where('staff', '==', true).get(), text, 'Família a caminho'); }
+    try {
+      const snap = await db.collection('pushsubs').where('staff', '==', true).get();
+      const ids = TIAS.filter(t => t.room === roomId).map(t => t.id);
+      const mine = roomId ? snap.docs.filter(d => ids.includes(d.data().tia)) : [];
+      await sendPush(mine.length ? { docs: mine, empty: false } : snap, text, 'Família a caminho');
+    }
     catch (e) { console.warn('Aviso à equipe não enviado', e); }
   };
   C.pushState = () => (window.Notification ? Notification.permission : 'unsupported');
