@@ -841,3 +841,22 @@ html.scanning body { overflow: hidden; }
 .modebar button { font-size: 13.5px; white-space: nowrap; }
 .roomhead .mascot { -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); background-position: center top; }
 .fab { position: sticky; align-self: flex-end; margin: -8px 16px 12px; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); right: auto; }
+
+/* ===== menu de baixo com o QR Code no centro (medidas do modelo: barra 72px, 5 colunas iguais,
+   ícone 24px, texto 12px, 2px entre ícone e texto, botão redondo 52px com anel de 72px) ===== */
+.tabbar { grid-template-columns: repeat(5, minmax(0, 1fr)); min-height: 72px; align-items: center; overflow: visible; }
+.tabbar button { min-height: 60px; margin: 6px 3px; padding: 4px 2px; gap: 2px; font-size: 12px; line-height: 1.15; text-align: center; position: relative; }
+.tabbar button svg { width: 24px; height: 24px; }
+.tabbar button.tbqr {
+  justify-self: center; align-self: start; width: 52px; height: 52px; min-height: 52px; margin: -26px 0 0; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; background: linear-gradient(180deg, #ffd84a, #ffb800); color: #123b70;
+  box-shadow: 0 0 0 10px var(--bg), 0 10px 22px rgba(255, 184, 0, .45);
+}
+.tabbar button.tbqr svg { width: 26px; height: 26px; }
+.tabbar button.tbqr:active { transform: scale(.94); }
+.tabbar button.tbqr:focus-visible { outline: 3px solid #1b5bd6; outline-offset: 12px; }
+.fab { display: none; }
+@media (max-width: 599.98px) {
+  .app > .tabbar { padding: 0 6px; }
+  .app:has(> .tabbar) { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+}

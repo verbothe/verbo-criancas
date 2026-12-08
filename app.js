@@ -431,9 +431,10 @@ function renderParent(me) {
     tabbar = true; head = bandLogo();
     body = p.tab === 'crianca' ? tabCrianca(f, mine) : p.tab === 'agenda' ? tabAgenda() : p.tab === 'avisos' ? tabAvisos(mine) : tabHome(f, mine);
   }
-  const tb = tabbar ? '<nav class="tabbar" style="--n:4" aria-label="Menu do app">' +
+  const tb = tabbar ? tabbarHtml('Menu do app',
     [['home', 'Início', IC.home], ['crianca', 'Minha criança', IC.kid], ['agenda', 'Agenda', IC.cal], ['avisos', 'Avisos', IC.bell]].map(t =>
-      '<button type="button" data-tab="' + t[0] + '"' + (p.tab === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + t[1] + (t[0] === 'avisos' && unread ? '<span class="badge" aria-label="' + unread + ' não respondidos">' + unread + '</span>' : '') + '</button>').join('') + '</nav>' : '';
+      '<button type="button" data-tab="' + t[0] + '"' + (p.tab === t[0] ? ' aria-current="page"' : '') + '>' + t[2] + t[1] + (t[0] === 'avisos' && unread ? '<span class="badge" aria-label="' + unread + ' não respondidos">' + unread + '</span>' : '') + '</button>'),
+    '<button type="button" class="tbqr" data-pscan aria-label="Ler QR Code de check-in">' + IC.qr + '</button>') : '';
   const push = unseen.length ? '<div class="push" role="alert"><small><span>Verbo Crianças</span><span>agora</span></small><p>' + esc(unseen[unseen.length - 1].text) + '</p><div class="actions"><button type="button" class="btn primary" data-pushopen>Abrir</button><button type="button" class="btn" data-pushclose>Fechar</button></div></div>' : '';
   return '<div class="app">' + head + '<div class="scr">' + push + body + '</div>' + tb + '</div>';
 }
@@ -480,10 +481,17 @@ function renderTia(me) {
       body = visitorsTab();
     } else body = tsearch() + ((s.q || '').trim() ? tresults() : roomView(t.room));
   }
-  const tb = tabbar ? '<nav class="tabbar" style="--n:4" aria-label="Menu da equipe">' +
-    [['sala', 'Minha sala', IC.door], ['salas', 'Todas as salas', IC.grid], ['avisos', 'Avisos', IC.bell], ['visitantes', 'Visitantes', IC.qr]].map(x => '<button type="button" data-ttab="' + x[0] + '"' + (s.tab === x[0] ? ' aria-current="page"' : '') + '>' + x[2] + x[1] + '</button>').join('') + '</nav>' : '';
-  const fab = tabbar && !state.sheet ? '<button type="button" class="fab" data-scan aria-label="Ler o QR Code de retirada">' + IC.qr + '<span>Ler QR Code</span></button>' : '';
-  return '<div class="app">' + head + '<div class="scr">' + body + '</div>' + fab + tb + '</div>';
+  const tb = tabbar ? tabbarHtml('Menu da equipe',
+    [['sala', 'Minha sala', IC.door], ['salas', 'Todas as salas', IC.grid], ['avisos', 'Avisos', IC.bell], ['visitantes', 'Visitantes', IC.users]].map(x => '<button type="button" data-ttab="' + x[0] + '"' + (s.tab === x[0] ? ' aria-current="page"' : '') + '>' + x[2] + x[1] + '</button>'),
+    '<button type="button" class="tbqr" data-scan aria-label="Ler QR Code de retirada">' + IC.qr + '</button>') : '';
+  return '<div class="app">' + head + '<div class="scr">' + body + '</div>' + tb + '</div>';
+}
+
+// menu de baixo com o botão redondo de QR Code no meio (5 colunas iguais)
+function tabbarHtml(label, items, qrBtn) {
+  const b = items.map(x => x);
+  b.splice(2, 0, qrBtn);
+  return '<nav class="tabbar" style="--n:5" aria-label="' + label + '">' + b.join('') + '</nav>';
 }
 
 function waitHtml(rid) {
@@ -1076,6 +1084,11 @@ document.addEventListener('click', e => {
   if (d.detail) { p.screen = 'detail'; p.card = d.detail; return render(); }
   if (d.ckid) { p.ckid = d.ckid; return render(); }
   if ('docheckin' in d) { Scanner.start('in'); return; }
+  if ('pscan' in d) {
+    if (!state.open) { toast(state.opens ? 'O check-in começa às ' + state.opens + '.' : 'O check-in ainda não foi aberto.'); return; }
+    if (p.sel && p.sel.length) { Scanner.start('in'); return; }
+    p.tab = 'home'; p.screen = null; render(); toast('Marque quem vai para a sala e leia o QR Code da entrada.'); return;
+  }
   if (d.ttab) { ts.tab = d.ttab; ts.screen = null; return render(); }
   if (d.troom) { ts.screen = 'room'; ts.room = d.troom; return render(); }
   if (d.tkid) { ts.screen = 'kid'; ts.kid = d.tkid; return render(); }
